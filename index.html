@@ -1,0 +1,1428 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seis apertos de mão — HandshakeGraph</title>
+<meta name="description" content="Monte uma rede de apertos de mão e veja quantos graus separam cada pessoa de uma figura histórica.">
+<style>
+/* ─── tokens ─────────────────────────────────────────────────────────── */
+:root {
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-data: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
+
+  --ground: #0a0e1a;
+  --panel: #111830;
+  --sunken: #0c1223;
+  --hairline: #242c48;
+  --hairline-soft: #1b2238;
+  --ink: #e7eaf2;
+  --ink-dim: #a2aac1;
+  --ink-faint: #6c7692;
+  --brass: #d9a03c;
+  --brass-ink: #1b1405;
+  --slate: #7392c0;
+  --plot-edge: #2b3454;
+  --plot-node: #8e9ab8;
+  --plot-ground: #080c16;
+  --plot-ring: #202942;
+  --danger: #c96a5e;
+
+  --radius: 4px;
+  --shadow: 0 1px 0 rgba(255,255,255,0.03) inset;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --ground: #edeff4;
+    --panel: #ffffff;
+    --sunken: #f4f6fa;
+    --hairline: #d2d8e6;
+    --hairline-soft: #e3e7f0;
+    --ink: #151a29;
+    --ink-dim: #4d566d;
+    --ink-faint: #7e879e;
+    --brass: #9a6612;
+    --brass-ink: #fff8ea;
+    --slate: #3f5d91;
+    --plot-edge: #bcc5d8;
+    --plot-node: #6b7691;
+    --plot-ground: #f8f9fc;
+    --plot-ring: #ccd4e4;
+    --danger: #a2402f;
+    --shadow: 0 1px 2px rgba(20,28,50,0.05);
+  }
+}
+:root[data-theme="dark"] {
+  --ground: #0a0e1a;
+  --panel: #111830;
+  --sunken: #0c1223;
+  --hairline: #242c48;
+  --hairline-soft: #1b2238;
+  --ink: #e7eaf2;
+  --ink-dim: #a2aac1;
+  --ink-faint: #6c7692;
+  --brass: #d9a03c;
+  --brass-ink: #1b1405;
+  --slate: #7392c0;
+  --plot-edge: #2b3454;
+  --plot-node: #8e9ab8;
+  --plot-ground: #080c16;
+  --plot-ring: #202942;
+  --danger: #c96a5e;
+  --shadow: 0 1px 0 rgba(255,255,255,0.03) inset;
+}
+:root[data-theme="light"] {
+  --ground: #edeff4;
+  --panel: #ffffff;
+  --sunken: #f4f6fa;
+  --hairline: #d2d8e6;
+  --hairline-soft: #e3e7f0;
+  --ink: #151a29;
+  --ink-dim: #4d566d;
+  --ink-faint: #7e879e;
+  --brass: #9a6612;
+  --brass-ink: #fff8ea;
+  --slate: #3f5d91;
+  --plot-edge: #bcc5d8;
+  --plot-node: #6b7691;
+  --plot-ground: #f8f9fc;
+  --plot-ring: #ccd4e4;
+  --danger: #a2402f;
+  --shadow: 0 1px 2px rgba(20,28,50,0.05);
+}
+
+/* ─── base ───────────────────────────────────────────────────────────── */
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 { margin: 0; font-weight: 400; text-wrap: balance; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; border-radius: 2px; }
+
+.eyebrow {
+  font-family: var(--font-data);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--ink-faint);
+}
+
+.shell {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: clamp(1.25rem, 3vw, 2.5rem) clamp(1rem, 3vw, 2rem) 3rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+/* ─── header ─────────────────────────────────────────────────────────── */
+.masthead { display: flex; flex-direction: column; gap: 0.6rem; }
+.masthead h1 {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 5vw, 3.1rem);
+  line-height: 1.02;
+  letter-spacing: -0.015em;
+}
+.masthead h1 em { font-style: italic; color: var(--brass); }
+.masthead p {
+  margin: 0;
+  max-width: 58ch;
+  color: var(--ink-dim);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.stat {
+  padding: 0.7rem 0.9rem 0.75rem;
+  border-right: 1px solid var(--hairline-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+.stat:last-child { border-right: 0; }
+.stat b {
+  font-family: var(--font-data);
+  font-size: 1.4rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.stat b small { font-size: 0.85rem; color: var(--ink-faint); }
+.stat.is-key b { color: var(--brass); }
+
+/* ─── layout ─────────────────────────────────────────────────────────── */
+.work {
+  display: grid;
+  grid-template-columns: 336px minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+@media (max-width: 940px) {
+  .work { grid-template-columns: minmax(0, 1fr); }
+  /* a prancha é o assunto: fica logo abaixo do resumo quando empilha */
+  .plot { order: -1; }
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.card > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.7rem 0.9rem;
+  border-bottom: 1px solid var(--hairline-soft);
+}
+.card > .body { padding: 0.9rem; display: flex; flex-direction: column; gap: 0.75rem; }
+
+.rail { display: flex; flex-direction: column; gap: 1.25rem; }
+
+/* ─── forms ──────────────────────────────────────────────────────────── */
+.field { display: flex; flex-direction: column; gap: 0.3rem; }
+.field > span { font-size: 12px; color: var(--ink-dim); }
+input[type="text"], select {
+  width: 100%;
+  padding: 0.5rem 0.6rem;
+  background: var(--sunken);
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+  color: var(--ink);
+}
+input[type="text"]::placeholder { color: var(--ink-faint); }
+select { appearance: none; cursor: pointer; }
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 13px;
+  color: var(--ink-dim);
+  cursor: pointer;
+}
+.check input { accent-color: var(--brass); margin: 0; }
+
+.btn {
+  padding: 0.5rem 0.85rem;
+  background: transparent;
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 13px;
+  transition: border-color 120ms, background-color 120ms, color 120ms;
+}
+.btn:hover { border-color: var(--ink-faint); }
+.btn.is-primary {
+  background: var(--brass);
+  border-color: var(--brass);
+  color: var(--brass-ink);
+  font-weight: 600;
+}
+.btn.is-primary:hover { filter: brightness(1.08); }
+.btn.is-quiet { border-color: transparent; color: var(--ink-dim); padding-inline: 0.4rem; }
+.btn.is-quiet:hover { color: var(--ink); border-color: var(--hairline); }
+.btn.is-danger:hover { color: var(--danger); border-color: var(--danger); }
+.btn-row { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+
+/* segmented mode switch */
+.modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: 2px;
+  background: var(--sunken);
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+}
+.modes button {
+  padding: 0.4rem 0.5rem;
+  background: transparent;
+  border: 0;
+  border-radius: 2px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--ink-dim);
+}
+.modes button[aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--hairline);
+}
+.hint { font-size: 12px; color: var(--ink-faint); margin: 0; }
+
+/* ─── roster ─────────────────────────────────────────────────────────── */
+.roster { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.roster > li { border-bottom: 1px solid var(--hairline-soft); }
+.roster > li:last-child { border-bottom: 0; }
+.person {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.55rem 0.9rem;
+  background: transparent;
+  border: 0;
+  border-left: 2px solid transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.person:hover { background: var(--sunken); }
+.person[aria-current="true"] { border-left-color: var(--brass); background: var(--sunken); }
+.person .glyph { font-family: var(--font-data); font-size: 13px; color: var(--ink-faint); text-align: center; }
+.person.is-target .glyph { color: var(--brass); }
+.person.is-origin .glyph { color: var(--slate); }
+.person .name { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person .note {
+  font-size: 11.5px;
+  color: var(--ink-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.person .deg {
+  font-family: var(--font-data);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--ink-dim);
+  border: 1px solid var(--hairline);
+  border-radius: 2px;
+  padding: 0.05rem 0.35rem;
+  min-width: 2.4rem;
+  text-align: center;
+}
+.person .deg.is-far { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+.person .deg.is-none { color: var(--ink-faint); border-style: dashed; }
+.person .deg.is-self { color: var(--brass); border-color: color-mix(in srgb, var(--brass) 50%, transparent); }
+.actions {
+  display: flex;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+  padding: 0 0.9rem 0.7rem calc(0.9rem + 2.15rem);
+}
+.empty { padding: 1.1rem 0.9rem; color: var(--ink-faint); font-size: 13px; }
+
+/* ─── plot ───────────────────────────────────────────────────────────── */
+.plot { display: flex; flex-direction: column; gap: 1.25rem; }
+.plate {
+  position: relative;
+  background: var(--plot-ground);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+canvas { display: block; width: 100%; height: clamp(400px, 58vh, 620px); touch-action: none; }
+/* em telas estreitas é a largura que limita o diâmetro dos anéis:
+   a altura acompanha para não sobrar vazio */
+@media (max-width: 560px) {
+  canvas { height: clamp(300px, 88vw, 460px); }
+}
+.plate-legend {
+  position: absolute;
+  left: 0.85rem;
+  bottom: 0.7rem;
+  display: flex;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+  pointer-events: none;
+}
+.key { display: flex; align-items: center; gap: 0.35rem; font-size: 11px; color: var(--ink-faint); }
+.key i { width: 9px; height: 9px; border-radius: 50%; background: var(--plot-node); }
+.key i.k-target { background: var(--brass); }
+.key i.k-origin { background: transparent; border: 1.5px solid var(--slate); }
+.status {
+  position: absolute;
+  right: 0.85rem;
+  top: 0.7rem;
+  font-family: var(--font-data);
+  font-size: 11px;
+  color: var(--brass);
+  background: color-mix(in srgb, var(--ground) 78%, transparent);
+  padding: 0.15rem 0.45rem;
+  border-radius: 2px;
+}
+
+/* ─── chain ──────────────────────────────────────────────────────────── */
+.chain-head { display: flex; align-items: baseline; gap: 0.8rem; flex-wrap: wrap; }
+.count {
+  font-family: var(--font-data);
+  font-size: 2.6rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--brass);
+  letter-spacing: -0.03em;
+}
+.count.is-void { color: var(--ink-faint); }
+.count-label { color: var(--ink-dim); font-size: 13px; }
+.verdict {
+  margin-left: auto;
+  font-family: var(--font-data);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  padding: 0.25rem 0.55rem;
+  border-radius: 2px;
+  border: 1px solid var(--hairline);
+  color: var(--ink-dim);
+}
+.verdict.is-within { color: var(--brass-ink); background: var(--brass); border-color: var(--brass); }
+.verdict.is-beyond { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+.verdict.is-none { border-style: dashed; }
+
+.walk { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
+.walk .step {
+  font-size: 13px;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--hairline);
+  border-radius: 2px;
+  background: var(--sunken);
+}
+.walk .step.is-target { border-color: var(--brass); color: var(--brass); }
+.walk .step.is-origin { border-color: var(--slate); color: var(--slate); }
+.walk .arrow { color: var(--ink-faint); font-family: var(--font-data); font-size: 12px; }
+
+.foot {
+  border-top: 1px solid var(--hairline-soft);
+  padding-top: 0.9rem;
+  color: var(--ink-faint);
+  font-size: 12px;
+  max-width: 70ch;
+}
+.foot p { margin: 0 0 0.4rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition-duration: 0ms !important; }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <header class="masthead">
+    <span class="eyebrow">Experimento de mundo pequeno · Milgram, 1967</span>
+    <h1>Você está a seis apertos de mão de <em>qualquer pessoa</em>.</h1>
+    <p>Adicione as pessoas que você conhece, ligue quem se conhece entre si, e marque uma figura histórica.
+       Cada anel da prancha é um grau de separação: o anel onde alguém cai é a distância dessa pessoa até a figura.</p>
+  </header>
+
+  <section class="stats" aria-label="Resumo da rede">
+    <div class="stat"><span class="eyebrow">Pessoas</span><b id="stat-people">0</b></div>
+    <div class="stat"><span class="eyebrow">Apertos de mão</span><b id="stat-links">0</b></div>
+    <div class="stat is-key"><span class="eyebrow">Dentro dos seis</span><b id="stat-within">—</b></div>
+    <div class="stat"><span class="eyebrow">Grau médio</span><b id="stat-mean">—</b></div>
+    <div class="stat"><span class="eyebrow">Mais distante</span><b id="stat-max">—</b></div>
+    <div class="stat"><span class="eyebrow">Sem cadeia</span><b id="stat-orphans">—</b></div>
+  </section>
+
+  <div class="work">
+    <div class="rail">
+
+      <section class="card">
+        <header><h2 class="eyebrow">Adicionar pessoa</h2></header>
+        <div class="body">
+          <form id="add-form" autocomplete="off">
+            <div class="field">
+              <label for="f-name"><span>Nome</span></label>
+              <input type="text" id="f-name" placeholder="Dona Cecília" required maxlength="60">
+            </div>
+            <div class="field" style="margin-top:0.6rem">
+              <label for="f-note"><span>Como essa pessoa entra na rede</span></label>
+              <input type="text" id="f-note" placeholder="vizinha do Tio Aldo, 94 anos" maxlength="80">
+            </div>
+            <label class="check" style="margin-top:0.7rem">
+              <input type="checkbox" id="f-historic">
+              É uma figura histórica
+            </label>
+            <div class="btn-row" style="margin-top:0.8rem">
+              <button class="btn is-primary" type="submit">Adicionar</button>
+              <button class="btn is-quiet" type="button" id="btn-seed">Rede de exemplo</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section class="card">
+        <header><h2 class="eyebrow">Prancha</h2></header>
+        <div class="body">
+          <div class="modes" role="group" aria-label="Modo da prancha">
+            <button type="button" id="mode-explore" aria-pressed="true">Explorar</button>
+            <button type="button" id="mode-link" aria-pressed="false">Ligar</button>
+          </div>
+          <p class="hint" id="mode-hint">Clique em alguém para ver a cadeia até a figura histórica. Arraste para reorganizar.</p>
+          <div class="field">
+            <label for="f-target"><span>Figura histórica no centro</span></label>
+            <select id="f-target"></select>
+          </div>
+          <div class="field">
+            <label for="f-origin"><span>Ponto de partida</span></label>
+            <select id="f-origin"></select>
+          </div>
+          <div class="btn-row">
+            <button class="btn is-quiet is-danger" type="button" id="btn-clear">Recomeçar do zero</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <header>
+          <h2 class="eyebrow">Rede</h2>
+          <span class="eyebrow" id="roster-count"></span>
+        </header>
+        <div id="roster-host"></div>
+      </section>
+
+    </div>
+
+    <div class="plot">
+      <div class="plate">
+        <canvas id="plate" role="img" aria-label="Prancha da rede de apertos de mão. A mesma informação está na lista Rede e na leitura da cadeia."></canvas>
+        <div class="plate-legend">
+          <span class="key"><i class="k-target"></i>figura histórica</span>
+          <span class="key"><i class="k-origin"></i>ponto de partida</span>
+          <span class="key"><i></i>pessoa</span>
+        </div>
+        <output class="status" id="status" aria-live="polite"></output>
+      </div>
+
+      <section class="card">
+        <header><h2 class="eyebrow">A cadeia</h2></header>
+        <div class="body">
+          <div class="chain-head">
+            <span class="count" id="chain-count">—</span>
+            <span class="count-label" id="chain-label">nenhuma cadeia ainda</span>
+            <span class="verdict is-none" id="chain-verdict">sem cadeia</span>
+          </div>
+          <div class="walk" id="chain-walk"></div>
+        </div>
+      </section>
+
+      <div class="foot">
+        <p><strong>Como ler:</strong> a figura histórica fica no centro. Os anéis <span style="font-family:var(--font-data)">I</span> a <span style="font-family:var(--font-data)">VI</span> são os seis graus; quem cai na faixa tracejada de fora ainda não tem caminho até o centro.</p>
+        <p>Nada é salvo: recarregar a página devolve a rede de exemplo.</p>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+"use strict";
+
+/* ─── estado ───────────────────────────────────────────────────────────
+   Em memória apenas — sem persistência, por decisão de projeto. */
+const state = {
+  people: [],          // { id, name, note, historic, x, y, vx, vy }
+  links: [],           // { a, b }
+  targetId: null,      // figura histórica no centro
+  originId: null,      // ponto de partida da cadeia
+  selectedId: null,    // pessoa inspecionada (default: origem)
+  pendingId: null,     // primeira ponta escolhida no modo Ligar
+  mode: "explore",
+};
+let nextId = 1;
+
+const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+const roman = (n) => ROMAN[n] || String(n);
+const linkKey = (a, b) => (a < b ? a + ":" + b : b + ":" + a);
+
+const byId = (id) => state.people.find((p) => p.id === id) || null;
+const hasLink = (a, b) => state.links.some((l) => linkKey(l.a, l.b) === linkKey(a, b));
+
+function addPerson(name, note, historic) {
+  const spread = 120;
+  const p = {
+    id: nextId++,
+    name: name.trim(),
+    note: (note || "").trim(),
+    historic: !!historic,
+    x: (Math.random() - 0.5) * spread,
+    y: (Math.random() - 0.5) * spread,
+    vx: 0, vy: 0,
+  };
+  state.people.push(p);
+  if (p.historic && state.targetId === null) state.targetId = p.id;
+  if (state.originId === null && !p.historic) state.originId = p.id;
+  return p;
+}
+
+function removePerson(id) {
+  state.people = state.people.filter((p) => p.id !== id);
+  state.links = state.links.filter((l) => l.a !== id && l.b !== id);
+  if (state.targetId === id) {
+    const next = state.people.find((p) => p.historic);
+    state.targetId = next ? next.id : null;
+  }
+  if (state.originId === id) {
+    const next = state.people.find((p) => p.id !== state.targetId);
+    state.originId = next ? next.id : null;
+  }
+  if (state.selectedId === id) state.selectedId = null;
+  if (state.pendingId === id) state.pendingId = null;
+}
+
+function toggleLink(a, b) {
+  if (a === b) return null;
+  const k = linkKey(a, b);
+  const before = state.links.length;
+  state.links = state.links.filter((l) => linkKey(l.a, l.b) !== k);
+  if (state.links.length < before) return "removed";
+  state.links.push({ a, b });
+  return "added";
+}
+
+function clearAll() {
+  state.people = [];
+  state.links = [];
+  state.targetId = state.originId = state.selectedId = state.pendingId = null;
+  nextId = 1;
+}
+
+/* Rede de exemplo: uma cadeia geracional plausível até Santos Dumont.
+   As pessoas do meio são fictícias — é material de demonstração. */
+function seed() {
+  clearAll();
+  const you = addPerson("Você", "ponto de partida", false);
+  const lu = addPerson("Lu Batista", "sua irmã", false);
+  const rafa = addPerson("Rafa Nogueira", "colega de trabalho", false);
+  const marina = addPerson("Marina Alencar", "sua chefe", false);
+  const aldo = addPerson("Tio Aldo", "irmão do seu pai", false);
+  const cecilia = addPerson("Dona Cecília", "vizinha do Tio Aldo, 94 anos", false);
+  const otavio = addPerson("Otávio Prado", "neto de mecânico de aviação", false);
+  const heitor = addPerson("Heitor Sampaio", "mecânico de aviação (1901–1988)", false);
+  const dumont = addPerson("Alberto Santos Dumont", "1873–1932", true);
+
+  [[you, lu], [you, rafa], [you, marina], [you, aldo], [rafa, marina],
+   [lu, aldo], [aldo, cecilia], [cecilia, otavio], [otavio, heitor], [heitor, dumont]]
+    .forEach(([a, b]) => state.links.push({ a: a.id, b: b.id }));
+
+  state.targetId = dumont.id;
+  state.originId = you.id;
+  state.selectedId = you.id;
+}
+
+/* ─── travessia ────────────────────────────────────────────────────────
+   BFS a partir da figura histórica: distância = graus de separação. */
+function traverse() {
+  const dist = new Map();
+  const parent = new Map();
+  if (state.targetId === null) return { dist, parent };
+
+  const adj = new Map(state.people.map((p) => [p.id, []]));
+  for (const l of state.links) {
+    if (adj.has(l.a) && adj.has(l.b)) { adj.get(l.a).push(l.b); adj.get(l.b).push(l.a); }
+  }
+  dist.set(state.targetId, 0);
+  const queue = [state.targetId];
+  for (let i = 0; i < queue.length; i++) {
+    const cur = queue[i];
+    for (const nb of adj.get(cur) || []) {
+      if (!dist.has(nb)) { dist.set(nb, dist.get(cur) + 1); parent.set(nb, cur); queue.push(nb); }
+    }
+  }
+  return { dist, parent };
+}
+
+/* Caminho de `id` até a figura, subindo pelos pais do BFS. */
+function pathFrom(id, parent, dist) {
+  if (id === null || !dist.has(id)) return [];
+  const walk = [id];
+  let cur = id;
+  while (parent.has(cur)) { cur = parent.get(cur); walk.push(cur); }
+  return walk;
+}
+
+/* ─── render: painéis ──────────────────────────────────────────────── */
+const el = (id) => document.getElementById(id);
+const rosterHost = el("roster-host");
+
+function renderStats(dist) {
+  const n = state.people.length;
+  el("stat-people").textContent = n;
+  el("stat-links").textContent = state.links.length;
+
+  const others = state.people.filter((p) => p.id !== state.targetId);
+  const reached = others.map((p) => dist.get(p.id)).filter((d) => d !== undefined);
+  const within = reached.filter((d) => d <= 6).length;
+  const orphans = others.length - reached.length;
+
+  if (state.targetId === null || others.length === 0) {
+    el("stat-within").innerHTML = "—";
+    el("stat-mean").textContent = "—";
+    el("stat-max").textContent = "—";
+    el("stat-orphans").textContent = "—";
+    return;
+  }
+  el("stat-within").innerHTML = within + " <small>de " + others.length + "</small>";
+  el("stat-mean").textContent = reached.length
+    ? (reached.reduce((s, d) => s + d, 0) / reached.length).toFixed(1)
+    : "—";
+  el("stat-max").textContent = reached.length ? roman(Math.max(...reached)) : "—";
+  el("stat-orphans").textContent = orphans;
+}
+
+function renderRoster(dist) {
+  el("roster-count").textContent = state.people.length
+    ? state.people.length + (state.people.length === 1 ? " pessoa" : " pessoas")
+    : "";
+
+  if (!state.people.length) {
+    rosterHost.innerHTML = '<p class="empty">Ninguém na rede ainda. Adicione a primeira pessoa acima — ou carregue a rede de exemplo.</p>';
+    return;
+  }
+
+  const list = document.createElement("ul");
+  list.className = "roster";
+
+  const ordered = state.people.slice().sort((a, b) => {
+    const da = dist.has(a.id) ? dist.get(a.id) : Infinity;
+    const db = dist.has(b.id) ? dist.get(b.id) : Infinity;
+    if (da !== db) return da - db;
+    return a.name.localeCompare(b.name, "pt-BR");
+  });
+
+  for (const p of ordered) {
+    const li = document.createElement("li");
+    const isTarget = p.id === state.targetId;
+    const isOrigin = p.id === state.originId;
+    const selected = p.id === state.selectedId;
+
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "person" + (isTarget ? " is-target" : "") + (isOrigin ? " is-origin" : "");
+    row.setAttribute("aria-current", selected ? "true" : "false");
+    row.addEventListener("click", () => onPersonActivate(p.id));
+
+    const glyph = document.createElement("span");
+    glyph.className = "glyph";
+    glyph.textContent = isTarget ? "★" : p.historic ? "☆" : isOrigin ? "◎" : "•";
+    glyph.setAttribute("aria-hidden", "true");
+
+    const mid = document.createElement("span");
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = p.name;
+    mid.appendChild(name);
+    if (p.note) {
+      const note = document.createElement("span");
+      note.className = "note";
+      note.textContent = p.note;
+      mid.appendChild(document.createElement("br"));
+      mid.appendChild(note);
+    }
+
+    const deg = document.createElement("span");
+    const d = dist.get(p.id);
+    if (isTarget) { deg.className = "deg is-self"; deg.textContent = "centro"; }
+    else if (d === undefined) { deg.className = "deg is-none"; deg.textContent = "—"; }
+    else { deg.className = "deg" + (d > 6 ? " is-far" : ""); deg.textContent = roman(d); }
+    deg.title = isTarget ? "A figura histórica" : d === undefined ? "Sem caminho até a figura" : d + " aperto(s) de mão";
+
+    row.append(glyph, mid, deg);
+    li.appendChild(row);
+
+    if (selected) {
+      const bar = document.createElement("div");
+      bar.className = "actions";
+
+      const mkBtn = (label, cls, fn) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn is-quiet" + (cls ? " " + cls : "");
+        b.textContent = label;
+        b.addEventListener("click", fn);
+        return b;
+      };
+
+      bar.appendChild(mkBtn(p.historic ? "Não é figura histórica" : "Marcar como figura histórica", "", () => {
+        p.historic = !p.historic;
+        if (p.historic) state.targetId = p.id;
+        else if (state.targetId === p.id) {
+          const next = state.people.find((q) => q.historic);
+          state.targetId = next ? next.id : null;
+        }
+        if (state.originId === p.id && p.historic) {
+          const next = state.people.find((q) => q.id !== p.id);
+          state.originId = next ? next.id : null;
+        }
+        say(p.historic ? p.name + " está no centro." : p.name + " saiu do centro.");
+        refresh(true);
+      }));
+
+      if (!isTarget) {
+        bar.appendChild(mkBtn("Definir como ponto de partida", "", () => {
+          state.originId = p.id;
+          say("Cadeia contada a partir de " + p.name + ".");
+          refresh();
+        }));
+      }
+
+      bar.appendChild(mkBtn("Remover", "is-danger", () => {
+        removePerson(p.id);
+        say(p.name + " saiu da rede.");
+        refresh(true);
+      }));
+
+      li.appendChild(bar);
+    }
+
+    list.appendChild(li);
+  }
+
+  rosterHost.replaceChildren(list);
+}
+
+function renderSelects() {
+  const target = el("f-target");
+  const origin = el("f-origin");
+
+  const historics = state.people.filter((p) => p.historic);
+  target.replaceChildren();
+  if (!historics.length) {
+    const o = document.createElement("option");
+    o.value = "";
+    o.textContent = "— ninguém marcado ainda —";
+    target.appendChild(o);
+    target.disabled = true;
+  } else {
+    target.disabled = false;
+    for (const p of historics) {
+      const o = document.createElement("option");
+      o.value = String(p.id);
+      o.textContent = p.name;
+      if (p.id === state.targetId) o.selected = true;
+      target.appendChild(o);
+    }
+  }
+
+  const candidates = state.people.filter((p) => p.id !== state.targetId);
+  origin.replaceChildren();
+  if (!candidates.length) {
+    const o = document.createElement("option");
+    o.value = "";
+    o.textContent = "— rede vazia —";
+    origin.appendChild(o);
+    origin.disabled = true;
+  } else {
+    origin.disabled = false;
+    for (const p of candidates) {
+      const o = document.createElement("option");
+      o.value = String(p.id);
+      o.textContent = p.name;
+      if (p.id === state.originId) o.selected = true;
+      origin.appendChild(o);
+    }
+  }
+}
+
+function renderChain(dist, parent) {
+  const focusId = state.selectedId !== null && state.selectedId !== state.targetId
+    ? state.selectedId
+    : state.originId;
+  const walk = pathFrom(focusId, parent, dist);
+  const count = el("chain-count");
+  const label = el("chain-label");
+  const verdict = el("chain-verdict");
+  const host = el("chain-walk");
+  host.replaceChildren();
+
+  const focus = byId(focusId);
+  const target = byId(state.targetId);
+
+  if (!target) {
+    count.textContent = "—";
+    count.classList.add("is-void");
+    label.textContent = "marque alguém como figura histórica para começar a contar";
+    verdict.className = "verdict is-none";
+    verdict.textContent = "sem centro";
+    return;
+  }
+  if (!focus || focusId === state.targetId) {
+    count.textContent = "—";
+    count.classList.add("is-void");
+    label.textContent = "escolha um ponto de partida";
+    verdict.className = "verdict is-none";
+    verdict.textContent = "sem partida";
+    return;
+  }
+  if (!walk.length) {
+    count.textContent = "—";
+    count.classList.add("is-void");
+    label.textContent = "nenhum caminho de " + focus.name + " até " + target.name + " — falta alguma ligação";
+    verdict.className = "verdict is-none";
+    verdict.textContent = "sem cadeia";
+    return;
+  }
+
+  const steps = walk.length - 1;
+  count.textContent = String(steps);
+  count.classList.remove("is-void");
+  label.textContent = steps === 1
+    ? "aperto de mão de " + focus.name + " até " + target.name
+    : "apertos de mão de " + focus.name + " até " + target.name;
+
+  if (steps <= 6) {
+    verdict.className = "verdict is-within";
+    verdict.textContent = "dentro dos seis";
+  } else {
+    verdict.className = "verdict is-beyond";
+    verdict.textContent = "além dos seis";
+  }
+
+  walk.forEach((id, i) => {
+    if (i > 0) {
+      const arrow = document.createElement("span");
+      arrow.className = "arrow";
+      arrow.textContent = "→";
+      arrow.setAttribute("aria-hidden", "true");
+      host.appendChild(arrow);
+    }
+    const p = byId(id);
+    const chip = document.createElement("span");
+    chip.className = "step" + (id === state.targetId ? " is-target" : id === focusId ? " is-origin" : "");
+    chip.textContent = p ? p.name : "?";
+    if (p && p.note) chip.title = p.note;
+    host.appendChild(chip);
+  });
+}
+
+let statusTimer = null;
+function say(msg) {
+  const box = el("status");
+  box.textContent = msg;
+  if (statusTimer) clearTimeout(statusTimer);
+  statusTimer = setTimeout(() => { box.textContent = ""; }, 3200);
+}
+
+/* ─── prancha: simulação e desenho ─────────────────────────────────── */
+const canvas = el("plate");
+const ctx = canvas.getContext("2d");
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+let view = { w: 0, h: 0 };
+let alpha = 0;          // energia restante da simulação
+let raf = null;
+let drag = null;        // { id, dx, dy }
+let hoverId = null;
+let layout = { dist: new Map(), parent: new Map(), ringGap: 70, rings: 6, pathEdges: new Set() };
+let palette = {};
+let fontBody = "system-ui, sans-serif";
+let fontData = "monospace";
+
+/* Texto com contorno na cor do fundo: mantém rótulo legível quando cruza
+   um anel, uma ligação ou outro nó. */
+function haloText(text, x, y) {
+  const fill = ctx.fillStyle;
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = palette.ground;
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = fill;
+  ctx.fillText(text, x, y);
+}
+
+function readPalette() {
+  const cs = getComputedStyle(document.documentElement);
+  const pick = (name) => cs.getPropertyValue(name).trim();
+  fontBody = pick("--font-body") || fontBody;
+  fontData = pick("--font-data") || fontData;
+  palette = {
+    ground: pick("--plot-ground"),
+    ring2: pick("--plot-ring"),
+    ring: pick("--hairline"),
+    edge: pick("--plot-edge"),
+    node: pick("--plot-node"),
+    ink: pick("--ink"),
+    dim: pick("--ink-dim"),
+    faint: pick("--ink-faint"),
+    brass: pick("--brass"),
+    slate: pick("--slate"),
+  };
+}
+
+function resize() {
+  const rect = canvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  view.w = rect.width;
+  view.h = rect.height;
+  canvas.width = Math.max(1, Math.round(rect.width * dpr));
+  canvas.height = Math.max(1, Math.round(rect.height * dpr));
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  kick();
+}
+
+/* Uma passada de física: repulsão, molas, e o vínculo radial que
+   empurra cada pessoa para o anel do seu grau. */
+function step() {
+  const people = state.people;
+  const n = people.length;
+  if (!n) return;
+
+  for (const p of people) { p.vx *= 0.86; p.vy *= 0.86; }
+
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const a = people[i], b = people[j];
+      let dx = b.x - a.x, dy = b.y - a.y;
+      let d2 = dx * dx + dy * dy;
+      if (d2 < 1e-4) { dx = (Math.random() - 0.5) * 0.5; dy = (Math.random() - 0.5) * 0.5; d2 = 0.25; }
+      const d = Math.sqrt(d2);
+      const force = 1900 / Math.max(d2, 64);
+      const fx = (dx / d) * force, fy = (dy / d) * force;
+      a.vx -= fx; a.vy -= fy;
+      b.vx += fx; b.vy += fy;
+    }
+  }
+
+  const rest = Math.max(58, layout.ringGap * 0.85);
+  for (const l of state.links) {
+    const a = byId(l.a), b = byId(l.b);
+    if (!a || !b) continue;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const d = Math.hypot(dx, dy) || 0.001;
+    const k = (d - rest) * 0.014;
+    const fx = (dx / d) * k, fy = (dy / d) * k;
+    a.vx += fx; a.vy += fy;
+    b.vx -= fx; b.vy -= fy;
+  }
+
+  const hasTarget = state.targetId !== null;
+  if (!hasTarget) {
+    for (const p of people) { p.vx -= p.x * 0.004; p.vy -= p.y * 0.004; }
+  }
+
+  for (const p of people) {
+    if (drag && drag.id === p.id) continue;
+    if (hasTarget && p.id === state.targetId) { p.x = 0; p.y = 0; p.vx = 0; p.vy = 0; continue; }
+    p.x += Math.max(-24, Math.min(24, p.vx));
+    p.y += Math.max(-24, Math.min(24, p.vy));
+    if (!hasTarget) continue;
+    // O anel é a informação: projeta a posição no raio do grau e deixa
+    // a repulsão distribuir as pessoas ao longo dele.
+    const want = ringRadius(p.id);
+    const r = Math.hypot(p.x, p.y);
+    if (r < 0.001) { p.x = want; p.y = 0; continue; }
+    const scale = (r + (want - r) * 0.9) / r;
+    p.x *= scale;
+    p.y *= scale;
+  }
+}
+
+function ringRadius(id) {
+  const d = layout.dist.get(id);
+  const outer = (layout.rings + 0.75) * layout.ringGap;
+  return d === undefined ? outer : d * layout.ringGap;
+}
+
+function drawFrame() {
+  const cx = view.w / 2, cy = view.h / 2;
+  ctx.clearRect(0, 0, view.w, view.h);
+  ctx.fillStyle = palette.ground;
+  ctx.fillRect(0, 0, view.w, view.h);
+
+  // marcas de canto — moldura de prancha
+  ctx.strokeStyle = palette.ring;
+  ctx.lineWidth = 1;
+  const pad = 10, arm = 14;
+  for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    const x = sx > 0 ? pad : view.w - pad;
+    const y = sy > 0 ? pad : view.h - pad;
+    ctx.beginPath();
+    ctx.moveTo(x + sx * arm, y); ctx.lineTo(x, y); ctx.lineTo(x, y + sy * arm);
+    ctx.stroke();
+  }
+
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  const hasTarget = state.targetId !== null;
+
+  // anéis de grau
+  if (hasTarget) {
+    ctx.font = "10px " + fontData;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (let i = 1; i <= layout.rings; i++) {
+      const r = i * layout.ringGap;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.strokeStyle = i === 6 ? palette.brass : palette.ring2;
+      ctx.globalAlpha = i === 6 ? 0.5 : 1;
+      ctx.lineWidth = 1;
+      ctx.setLineDash(i === 6 ? [4, 4] : []);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+
+      ctx.fillStyle = i === 6 ? palette.brass : palette.faint;
+      haloText(roman(i), 0, -r);
+    }
+    // faixa "sem caminho"
+    const outer = (layout.rings + 0.75) * layout.ringGap;
+    ctx.beginPath();
+    ctx.arc(0, 0, outer, 0, Math.PI * 2);
+    ctx.strokeStyle = palette.ring2;
+    ctx.setLineDash([2, 6]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // ligações
+  ctx.lineWidth = 1;
+  for (const l of state.links) {
+    const a = byId(l.a), b = byId(l.b);
+    if (!a || !b) continue;
+    const onPath = layout.pathEdges.has(linkKey(l.a, l.b));
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.strokeStyle = onPath ? palette.brass : palette.edge;
+    ctx.lineWidth = onPath ? 2 : 1;
+    ctx.stroke();
+  }
+
+  // pessoas
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  for (const p of state.people) {
+    const isTarget = p.id === state.targetId;
+    const isOrigin = p.id === state.originId;
+    const isSel = p.id === state.selectedId;
+    const isPending = p.id === state.pendingId;
+    const r = isTarget ? 10 : p.historic ? 8 : 6.5;
+
+    if (isTarget) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r + 9, 0, Math.PI * 2);
+      ctx.fillStyle = palette.brass;
+      ctx.globalAlpha = 0.14;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      // raios de estrela de atlas
+      ctx.strokeStyle = palette.brass;
+      ctx.lineWidth = 1;
+      for (let k = 0; k < 4; k++) {
+        const ang = (Math.PI / 4) * k;
+        ctx.beginPath();
+        ctx.moveTo(p.x + Math.cos(ang) * (r + 4), p.y + Math.sin(ang) * (r + 4));
+        ctx.lineTo(p.x + Math.cos(ang) * (r + 13), p.y + Math.sin(ang) * (r + 13));
+        ctx.moveTo(p.x - Math.cos(ang) * (r + 4), p.y - Math.sin(ang) * (r + 4));
+        ctx.lineTo(p.x - Math.cos(ang) * (r + 13), p.y - Math.sin(ang) * (r + 13));
+        ctx.stroke();
+      }
+    }
+
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = isTarget ? palette.brass : p.historic ? palette.ground : palette.node;
+    ctx.fill();
+    if (p.historic && !isTarget) { ctx.strokeStyle = palette.brass; ctx.lineWidth = 1.5; ctx.stroke(); }
+
+    if (isOrigin && !isTarget) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r + 4, 0, Math.PI * 2);
+      ctx.strokeStyle = palette.slate;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    if (isSel || isPending) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r + 7, 0, Math.PI * 2);
+      ctx.strokeStyle = palette.brass;
+      ctx.lineWidth = 1;
+      ctx.setLineDash(isPending ? [3, 3] : []);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    const emphasis = isTarget || isSel || p.id === hoverId;
+    ctx.font = (emphasis ? "600 " : "") + "11.5px " + fontBody;
+    ctx.fillStyle = isTarget ? palette.brass : emphasis ? palette.ink : palette.dim;
+
+    // Prancha estreita: só o primeiro nome. O nome inteiro segue na lista.
+    const label = view.w < 560 ? p.name.split(/\s+/)[0] : p.name;
+
+    if (isTarget) {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      haloText(label, p.x, p.y + r + 15);
+    } else {
+      // Rótulo empurrado radialmente para fora: afasta do centro e da
+      // aglomeração dos anéis internos.
+      const len = Math.hypot(p.x, p.y) || 1;
+      const ux = p.x / len, uy = p.y / len;
+      const off = r + 7;
+      ctx.textAlign = ux > 0.35 ? "left" : ux < -0.35 ? "right" : "center";
+      ctx.textBaseline = uy > 0.35 ? "top" : uy < -0.35 ? "bottom" : "middle";
+      haloText(label, p.x + ux * off, p.y + uy * off);
+    }
+  }
+
+  ctx.restore();
+}
+
+/* Recalcula geometria dependente do grafo e agenda desenho. */
+function relayout() {
+  const { dist, parent } = traverse();
+  layout.dist = dist;
+  layout.parent = parent;
+
+  const reached = state.people
+    .map((p) => dist.get(p.id))
+    .filter((d) => d !== undefined);
+  const maxDist = reached.length ? Math.max(...reached) : 0;
+  layout.rings = Math.max(6, maxDist);
+
+  // Reserva mais folga na horizontal: é para lá que os rótulos crescem.
+  const room = Math.max(70, Math.min(view.w / 2 - 64, view.h / 2 - 34));
+  layout.ringGap = room / (layout.rings + 0.9);
+
+  const focusId = state.selectedId !== null && state.selectedId !== state.targetId
+    ? state.selectedId
+    : state.originId;
+  const walk = pathFrom(focusId, parent, dist);
+  layout.pathEdges = new Set();
+  for (let i = 0; i < walk.length - 1; i++) layout.pathEdges.add(linkKey(walk[i], walk[i + 1]));
+
+  return { dist, parent };
+}
+
+function kick() {
+  alpha = 1;
+  if (raf === null) raf = requestAnimationFrame(tick);
+}
+
+function tick() {
+  raf = null;
+  if (reduceMotion.matches && alpha > 0 && !drag) {
+    for (let i = 0; i < 220; i++) step();
+    alpha = 0;
+    drawFrame();
+    return;
+  }
+  if (alpha > 0.02 || drag) {
+    step();
+    alpha *= 0.985;
+    drawFrame();
+    raf = requestAnimationFrame(tick);
+  } else {
+    alpha = 0;
+    drawFrame();
+  }
+}
+
+/* ─── ponteiro ─────────────────────────────────────────────────────── */
+function toWorld(evt) {
+  const rect = canvas.getBoundingClientRect();
+  return { x: evt.clientX - rect.left - view.w / 2, y: evt.clientY - rect.top - view.h / 2 };
+}
+
+function pick(pt) {
+  let best = null, bestD = 18 * 18;
+  for (const p of state.people) {
+    const dx = p.x - pt.x, dy = p.y - pt.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestD) { bestD = d2; best = p; }
+  }
+  return best;
+}
+
+canvas.addEventListener("pointerdown", (evt) => {
+  const pt = toWorld(evt);
+  const hit = pick(pt);
+
+  if (state.mode === "link") {
+    if (!hit) { state.pendingId = null; refresh(); return; }
+    if (state.pendingId === null) {
+      state.pendingId = hit.id;
+      say("Agora clique em quem " + hit.name + " conhece.");
+      refresh();
+      return;
+    }
+    if (state.pendingId === hit.id) { state.pendingId = null; refresh(); return; }
+    const first = byId(state.pendingId);
+    const result = toggleLink(state.pendingId, hit.id);
+    state.pendingId = null;
+    if (result === "added") say(first.name + " e " + hit.name + " se conhecem.");
+    else if (result === "removed") say("Aperto de mão desfeito.");
+    refresh(true);
+    return;
+  }
+
+  if (!hit) { state.selectedId = null; refresh(); return; }
+  canvas.setPointerCapture(evt.pointerId);
+  drag = { id: hit.id, dx: hit.x - pt.x, dy: hit.y - pt.y, moved: false };
+  state.selectedId = hit.id;
+  refresh();
+});
+
+canvas.addEventListener("pointermove", (evt) => {
+  const pt = toWorld(evt);
+  if (drag) {
+    const p = byId(drag.id);
+    if (p) {
+      p.x = pt.x + drag.dx;
+      p.y = pt.y + drag.dy;
+      p.vx = p.vy = 0;
+      drag.moved = true;
+      if (raf === null) raf = requestAnimationFrame(tick);
+    }
+    return;
+  }
+  const hit = pick(pt);
+  const id = hit ? hit.id : null;
+  if (id !== hoverId) {
+    hoverId = id;
+    canvas.style.cursor = id ? "pointer" : "default";
+    if (raf === null) drawFrame();
+  }
+});
+
+function endDrag() {
+  if (!drag) return;
+  drag = null;
+  kick();
+}
+canvas.addEventListener("pointerup", endDrag);
+canvas.addEventListener("pointercancel", endDrag);
+canvas.addEventListener("pointerleave", () => {
+  if (hoverId !== null && !drag) { hoverId = null; canvas.style.cursor = "default"; if (raf === null) drawFrame(); }
+});
+
+function onPersonActivate(id) {
+  if (state.mode === "link") {
+    if (state.pendingId === null) {
+      state.pendingId = id;
+      const p = byId(id);
+      say("Agora escolha quem " + p.name + " conhece.");
+    } else if (state.pendingId === id) {
+      state.pendingId = null;
+    } else {
+      const first = byId(state.pendingId);
+      const second = byId(id);
+      const result = toggleLink(state.pendingId, id);
+      state.pendingId = null;
+      if (result === "added") say(first.name + " e " + second.name + " se conhecem.");
+      else if (result === "removed") say("Aperto de mão desfeito.");
+      refresh(true);
+      return;
+    }
+    refresh();
+    return;
+  }
+  state.selectedId = state.selectedId === id ? null : id;
+  refresh();
+}
+
+/* ─── controles ────────────────────────────────────────────────────── */
+el("add-form").addEventListener("submit", (evt) => {
+  evt.preventDefault();
+  const nameInput = el("f-name");
+  const noteInput = el("f-note");
+  const historic = el("f-historic");
+  const name = nameInput.value.trim();
+  if (!name) return;
+
+  const p = addPerson(name, noteInput.value, historic.checked);
+  if (historic.checked) state.targetId = p.id;
+  state.selectedId = p.id;
+
+  nameInput.value = "";
+  noteInput.value = "";
+  historic.checked = false;
+  nameInput.focus();
+
+  say(p.name + " entrou na rede. Use o modo Ligar para dar os apertos de mão.");
+  refresh(true);
+});
+
+el("btn-seed").addEventListener("click", () => {
+  seed();
+  say("Rede de exemplo carregada.");
+  refresh(true);
+});
+
+el("btn-clear").addEventListener("click", () => {
+  clearAll();
+  say("Rede zerada.");
+  refresh(true);
+});
+
+function setMode(mode) {
+  state.mode = mode;
+  state.pendingId = null;
+  el("mode-explore").setAttribute("aria-pressed", String(mode === "explore"));
+  el("mode-link").setAttribute("aria-pressed", String(mode === "link"));
+  el("mode-hint").textContent = mode === "link"
+    ? "Clique em duas pessoas para dar um aperto de mão entre elas. Clicar de novo no mesmo par desfaz."
+    : "Clique em alguém para ver a cadeia até a figura histórica. Arraste para reorganizar.";
+  refresh();
+}
+el("mode-explore").addEventListener("click", () => setMode("explore"));
+el("mode-link").addEventListener("click", () => setMode("link"));
+
+el("f-target").addEventListener("change", (evt) => {
+  const id = Number(evt.target.value);
+  if (Number.isFinite(id) && byId(id)) {
+    state.targetId = id;
+    if (state.originId === id) {
+      const next = state.people.find((p) => p.id !== id);
+      state.originId = next ? next.id : null;
+    }
+    refresh(true);
+  }
+});
+
+el("f-origin").addEventListener("change", (evt) => {
+  const id = Number(evt.target.value);
+  if (Number.isFinite(id) && byId(id)) {
+    state.originId = id;
+    state.selectedId = id;
+    refresh();
+  }
+});
+
+/* ─── ciclo ────────────────────────────────────────────────────────── */
+function refresh(restir) {
+  const { dist, parent } = relayout();
+  renderStats(dist);
+  renderRoster(dist);
+  renderSelects();
+  renderChain(dist, parent);
+  if (restir) kick();
+  else if (raf === null) drawFrame();
+}
+
+const ro = new ResizeObserver(() => { resize(); relayout(); drawFrame(); });
+ro.observe(canvas);
+
+const themeWatch = new MutationObserver(() => { readPalette(); drawFrame(); });
+themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { readPalette(); drawFrame(); });
+
+readPalette();
+resize();
+seed();
+refresh(true);
+</script>
+</body>
+</html>
